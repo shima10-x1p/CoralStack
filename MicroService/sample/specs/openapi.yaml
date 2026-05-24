@@ -1,0 +1,685 @@
+openapi: 3.1.0
+
+info:
+  title: CoralStack REST API Contract
+  version: 0.1.0
+  description: |
+    CoralStack 向けの ToDo REST API 共通契約テンプレート。
+
+    方針:
+      - OpenAPI は外部契約として扱う
+      - サーバコード全体は生成せず、HTTP request / response model の生成に使う
+      - router / usecase / port / adapter / DI は手書きで制御する
+      - 成功レスポンスは data + meta
+      - エラーレスポンスは error
+      - DELETE は 204 No Content を標準とする
+
+servers:
+  - url: http://localhost:8000
+    description: Local development
+
+tags:
+  - name: health
+    description: ヘルスチェック
+  - name: todos
+    description: ToDo タスク操作。
+
+paths:
+  /health:
+    get:
+      operationId: get_health
+      summary: ヘルスチェック
+      tags: [health]
+      parameters:
+        - $ref: "#/components/parameters/XRequestIdHeader"
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-REQUEST-ID:
+              $ref: "#/components/headers/XRequestIdHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/todos:
+    get:
+      operationId: list_todos
+      summary: ToDo 一覧取得
+      description: |
+        ToDo の一覧を取得する。
+        一覧レスポンスでは data に配列、meta.pagination にページング情報を入れる。
+      tags: [todos]
+      parameters:
+        - $ref: "#/components/parameters/XRequestIdHeader"
+        - $ref: "#/components/parameters/PageQuery"
+        - $ref: "#/components/parameters/LimitQuery"
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-REQUEST-ID:
+              $ref: "#/components/headers/XRequestIdHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoListResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    post:
+      operationId: create_todo
+      summary: ToDo 作成
+      description: |
+        ToDo を作成する。
+        成功時は 201 Created とし、作成後のリソースを data に入れる。
+        Location ヘッダーには作成されたリソースの URL を返す。
+      tags: [todos]
+      parameters:
+        - $ref: "#/components/parameters/XRequestIdHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTodoRequest"
+      responses:
+        "201":
+          description: Created
+          headers:
+            Location:
+              description: 作成されたリソースの URL
+              schema:
+                type: string
+                example: /v1/todos/9f1c2a7e-1111-4444-8888-aaaaaaaaaaaa
+            X-REQUEST-ID:
+              $ref: "#/components/headers/XRequestIdHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoResponse"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/todos/{todo_id}:
+    get:
+      operationId: get_todo
+      summary: ToDo 単体取得
+      tags: [todos]
+      parameters:
+        - $ref: "#/components/parameters/XRequestIdHeader"
+        - $ref: "#/components/parameters/TodoIdPath"
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-REQUEST-ID:
+              $ref: "#/components/headers/XRequestIdHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    put:
+      operationId: replace_todo
+      summary: ToDo 全置換
+      description: |
+        ToDo を全置換する。
+        PUT はリソース全体の置き換えとして扱い、成功時は更新後のリソースを data に入れる。
+      tags: [todos]
+      parameters:
+        - $ref: "#/components/parameters/XRequestIdHeader"
+        - $ref: "#/components/parameters/TodoIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceTodoRequest"
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-REQUEST-ID:
+              $ref: "#/components/headers/XRequestIdHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    patch:
+      operationId: update_todo
+      summary: ToDo 部分更新
+      description: |
+        ToDo を部分更新する。
+        PATCH は指定されたフィールドのみを更新し、成功時は更新後のリソースを data に入れる。
+      tags: [todos]
+      parameters:
+        - $ref: "#/components/parameters/XRequestIdHeader"
+        - $ref: "#/components/parameters/TodoIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTodoRequest"
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-REQUEST-ID:
+              $ref: "#/components/headers/XRequestIdHeader"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TodoResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          $ref: "#/components/responses/ConflictError"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      operationId: delete_todo
+      summary: ToDo 削除
+      description: |
+        ToDo を削除する。
+        CoralStack では DELETE 成功時は 204 No Content を標準とする。
+        request_id は body ではなく X-REQUEST-ID ヘッダーで返す。
+      tags: [todos]
+      parameters:
+        - $ref: "#/components/parameters/XRequestIdHeader"
+        - $ref: "#/components/parameters/TodoIdPath"
+      responses:
+        "204":
+          description: No Content
+          headers:
+            X-REQUEST-ID:
+              $ref: "#/components/headers/XRequestIdHeader"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+components:
+  parameters:
+    XRequestIdHeader:
+      name: X-REQUEST-ID
+      in: header
+      required: false
+      description: |
+        トレース用リクエスト ID。
+        UUID v4 を指定できる。未指定または不正な場合はサーバ側で生成する。
+      schema:
+        type: string
+        format: uuid
+
+    PageQuery:
+      name: page
+      in: query
+      required: false
+      description: ページ番号。1 始まり。
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
+    LimitQuery:
+      name: limit
+      in: query
+      required: false
+      description: 1 ページあたりの取得件数。
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+    TodoIdPath:
+      name: todo_id
+      in: path
+      required: true
+      description: ToDo ID。
+      schema:
+        type: string
+        format: uuid
+
+  headers:
+    XRequestIdHeader:
+      description: レスポンスに付与されるリクエスト ID。
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    ValidationError:
+      description: バリデーションエラー
+      headers:
+        X-REQUEST-ID:
+          $ref: "#/components/headers/XRequestIdHeader"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+    NotFoundError:
+      description: 対象リソースが存在しない
+      headers:
+        X-REQUEST-ID:
+          $ref: "#/components/headers/XRequestIdHeader"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+    ConflictError:
+      description: 対象リソースが競合している
+      headers:
+        X-REQUEST-ID:
+          $ref: "#/components/headers/XRequestIdHeader"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+    InternalError:
+      description: サーバ内部エラー
+      headers:
+        X-REQUEST-ID:
+          $ref: "#/components/headers/XRequestIdHeader"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    # ============================================================
+    # CoralStack common response envelope
+    # ============================================================
+
+    ApiMeta:
+      type: object
+      additionalProperties: false
+      description: CoralStack 共通メタ情報。
+      properties:
+        request_id:
+          type: string
+          format: uuid
+          description: リクエスト ID。
+        pagination:
+          $ref: "#/components/schemas/PaginationMeta"
+      required:
+        - request_id
+
+    PaginationMeta:
+      type: object
+      additionalProperties: false
+      description: ページング情報。
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          description: 現在のページ番号。
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: 1 ページあたりの取得件数。
+        total:
+          type: integer
+          minimum: 0
+          description: 総件数。
+        has_next:
+          type: boolean
+          description: 次ページが存在するか。
+        has_previous:
+          type: boolean
+          description: 前ページが存在するか。
+      required:
+        - page
+        - limit
+        - total
+        - has_next
+        - has_previous
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      description: CoralStack 共通エラーレスポンス。
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorDetail"
+      required:
+        - error
+
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      description: CoralStack 共通エラー詳細。
+      properties:
+        code:
+          type: string
+          description: アプリケーション向けエラーコード。
+          examples:
+            - VALIDATION_ERROR
+            - NOT_FOUND
+            - CONFLICT
+            - INTERNAL_ERROR
+        message:
+          type: string
+          description: 人間が読めるエラーメッセージ。
+        details:
+          type: array
+          description: フィールド単位のエラー詳細。
+          items:
+            $ref: "#/components/schemas/ErrorFieldDetail"
+          default: []
+        request_id:
+          type: string
+          format: uuid
+          description: リクエスト ID。
+      required:
+        - code
+        - message
+        - request_id
+
+    ErrorFieldDetail:
+      type: object
+      additionalProperties: false
+      description: 入力フィールド単位のエラー詳細。
+      properties:
+        field:
+          type: string
+          description: エラーが発生したフィールド位置。
+          examples:
+            - body.title
+            - query.limit
+            - path.todo_id
+        code:
+          type: string
+          description: フィールド単位のエラーコード。
+          examples:
+            - REQUIRED
+            - MIN_LENGTH
+            - MAX_LENGTH
+            - INVALID_FORMAT
+        message:
+          type: string
+          description: フィールド単位のエラーメッセージ。
+      required:
+        - field
+        - code
+        - message
+
+    # ============================================================
+    # Health
+    # ============================================================
+
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          $ref: "#/components/schemas/Health"
+        meta:
+          $ref: "#/components/schemas/ApiMeta"
+      required:
+        - data
+        - meta
+
+    Health:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+        service:
+          type: string
+          examples:
+            - coralstack-todo-api
+        version:
+          type: string
+          examples:
+            - 0.1.0
+      required:
+        - status
+        - service
+        - version
+
+    # ============================================================
+    # ToDo resource schemas
+    # ============================================================
+
+    TodoResponse:
+      type: object
+      additionalProperties: false
+      description: ToDo 単体レスポンス。
+      properties:
+        data:
+          $ref: "#/components/schemas/Todo"
+        meta:
+          $ref: "#/components/schemas/ApiMeta"
+      required:
+        - data
+        - meta
+
+    TodoListResponse:
+      type: object
+      additionalProperties: false
+      description: ToDo 一覧レスポンス。
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/TodoSummary"
+        meta:
+          $ref: "#/components/schemas/ApiMeta"
+      required:
+        - data
+        - meta
+
+    Todo:
+      type: object
+      additionalProperties: false
+      description: ToDo 詳細。
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+        status:
+          $ref: "#/components/schemas/TodoStatus"
+        due_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        completed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+        - id
+        - title
+        - status
+        - created_at
+        - updated_at
+
+    TodoSummary:
+      type: object
+      additionalProperties: false
+      description: 一覧向けの軽量 ToDo リソース。
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        status:
+          $ref: "#/components/schemas/TodoStatus"
+        due_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+      required:
+        - id
+        - title
+        - status
+
+    TodoStatus:
+      type: string
+      enum:
+        - not_started
+        - in_progress
+        - completed
+
+    CreateTodoRequest:
+      type: object
+      additionalProperties: false
+      description: ToDo 作成リクエスト。
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+        status:
+          $ref: "#/components/schemas/TodoStatus"
+        due_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+      required:
+        - title
+
+    ReplaceTodoRequest:
+      type: object
+      additionalProperties: false
+      description: ToDo 全置換リクエスト。
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+        status:
+          $ref: "#/components/schemas/TodoStatus"
+        due_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        completed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+      required:
+        - title
+        - status
+
+    UpdateTodoRequest:
+      type: object
+      additionalProperties: false
+      description: ToDo 部分更新リクエスト。
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+        status:
+          $ref: "#/components/schemas/TodoStatus"
+        due_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        completed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+
+x-coralstack:
+  response_envelope:
+    success:
+      required_fields:
+        - data
+        - meta
+    error:
+      required_fields:
+        - error
+  field_naming: snake_case
+  datetime_format: ISO 8601 with timezone
+  delete_success_status: 204
+  generated_code_policy:
+    generate:
+      - request_models
+      - response_models
+    do_not_generate:
+      - router
+      - usecase
+      - port
+      - adapter
+      - dependency_provider
